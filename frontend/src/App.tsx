@@ -3,6 +3,7 @@ import { AlertToast } from './components/AlertToast';
 import { BackendPanel } from './components/BackendPanel';
 import { VisionConfigPanel } from './components/VisionConfigPanel';
 import { LiveVideoPanel } from './components/LiveVideoPanel';
+import { ActuatorPanel } from './components/ActuatorPanel';
 import { EventLogPanel } from './components/EventLogPanel';
 import { FloorPlanPanel } from './components/FloorPlanPanel';
 import { Header } from './components/Header';
@@ -41,7 +42,7 @@ export function App() {
         <main>
           {!demoMode ? <>
             <div className="col"><LiveVideoPanel /></div>
-            <div className="col"><BackendPanel snapshot={snapshot} /><VisionConfigPanel /></div>
+            <div className="col"><ActuatorPanel /><BackendPanel snapshot={snapshot} /><VisionConfigPanel /></div>
           </> : <>
             <div className="col">
               <FloorPlanPanel
@@ -53,6 +54,7 @@ export function App() {
               />
               <ZoneThresholdsPanel zones={snapshot.zones} />
               <BackendPanel snapshot={snapshot} />
+              <ActuatorPanel />
             </div>
             <div className="col">
               <MarshalUnitPanel shownLevel={snapshot.shownLevel} acked={snapshot.acked}

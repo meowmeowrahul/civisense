@@ -16,6 +16,7 @@ export function VisionConfigPanel() {
   const [groundPoints, setGroundPoints] = useState(defaultGroundPoints);
   const [polygon, setPolygon] = useState(defaultPolygon);
   const [area, setArea] = useState('96');
+  const [thresholds, setThresholds] = useState(['1.5', '2.5', '4']);
   const [confidence, setConfidence] = useState('0.35');
   const [imgsz, setImgsz] = useState('960');
   const [cameraId, setCameraId] = useState('replay-1');
@@ -41,7 +42,8 @@ export function VisionConfigPanel() {
       const calibration = await fetch(`/api/v1/zones/${encodeURIComponent(zoneId)}/calibration`, {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ zone_id: zoneId, image_points: JSON.parse(imagePoints),
-          ground_points_m: JSON.parse(groundPoints), area_sqm: Number(area) }),
+          ground_points_m: JSON.parse(groundPoints), area_sqm: Number(area),
+          thresholds: thresholds.map(Number) }),
       });
       await readResponse(calibration);
       return `ROI and calibration saved for ${zoneId}.`;
@@ -72,7 +74,7 @@ export function VisionConfigPanel() {
     const file = new FormData(event.currentTarget).get('video');
     if (!(file instanceof File) || !file.size) { setMessage('Choose a video file first.'); return; }
     await run(async () => {
-      const data = new FormData(); data.append('file', file); data.append('camera_id', cameraId);
+      const data = new FormData(); data.append('file', file); data.append('camera_id', cameraId); data.append('zone_id', zoneId);
       const result = await readResponse(await fetch('/api/v1/uploads/video', { method: 'POST', body: data }));
       return `Replay camera ${result.camera_id} registered.`;
     });
@@ -92,6 +94,9 @@ export function VisionConfigPanel() {
           <label>Ground points · metres<textarea value={groundPoints} onChange={(e) => setGroundPoints(e.target.value)} required /></label>
         </div>
         <label className="area-field">Floor area · m²<input type="number" min="0.1" step="0.1" value={area} onChange={(e) => setArea(e.target.value)} required /></label>
+        <div className="threshold-fields">
+          {['Advisory', 'Warning', 'Critical'].map((label, index) => <label key={label}>{label} · people/m²<input type="number" min="0.1" step="0.1" value={thresholds[index]} onChange={(event) => setThresholds((values) => values.map((value, i) => i === index ? event.target.value : value))} required /></label>)}
+        </div>
         <button className="config-button" disabled={busy}>Save ROI and calibration</button>
       </form>
 

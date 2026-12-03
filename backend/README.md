@@ -24,7 +24,7 @@ pip install -r requirements-vision.txt
 
 Load the model with `POST /api/v1/vision/model` and body `{"model_path":"/absolute/path/to/weights.pt","confidence":0.35,"imgsz":960}`. Inference image size accepts 640, 960, or 1280 and defaults to 960. Larger values can improve small/distant person detection at the cost of inference speed and memory. The service only loads an existing local file. After registering a camera, call `POST /api/v1/cameras/{camera_id}/analyze?zone_id=platform` to analyze its latest frame. Results include person boxes, confidence, a short-lived track ID, foot point, and calibrated ground point when that zone has calibration configured. `GET /api/v1/vision/model` reports whether a model is loaded.
 
-The included centroid tracker is a lightweight MVP for visualization and may lose identities during occlusion or dense crossings. It is not a substitute for a production multi-object tracker. Model inference is on demand per API request at this stage, not an always-on background loop.
+The included centroid tracker is a lightweight MVP for visualization and may lose identities during occlusion or dense crossings. It is not a substitute for a production multi-object tracker. Each camera now runs a background inference loop targeting 5 FPS; actual speed depends on the edge device, model, and configured image size. `GET /api/v1/cameras/{camera_id}/analytics` exposes counts, calibrated density, alert level, recent net inflow, and a linear time-to-Level-2 estimate. The live stream reuses these detections, avoiding duplicate inference for the video overlay.
 
 The dashboard's **Vision setup** panel can upload model files (`.pt`, `.onnx`, `.engine`) and replay clips (`.mp4`, `.avi`, `.mov`, `.mkv`), each up to 500 MB. Replay uploads create a camera automatically. Model upload requires the optional `requirements-vision.txt` dependencies. The live dashboard view reads `/api/v1/cameras/{camera_id}/stream` as an MJPEG stream and overlays green person boxes when a model is loaded. Choose **Play demo** to switch to the synthetic floor plan and its statistics.
 
@@ -52,4 +52,10 @@ PUT /api/v1/zones/platform/calibration
 }
 ```
 
-`GET /api/v1/zones` reports which zones have ROI and calibration configured. `GET /api/v1/zones/platform/project?x=500&y=300` projects an image coordinate onto the calibrated ground plane. Zone settings currently live in memory and reset when the API restarts; the ROI mask and homography utilities are ready for the detector/tracker stage to consume.
+`GET /api/v1/zones` reports which zones have ROI and calibration configured. `GET /api/v1/zones/platform/project?x=500&y=300` projects an image coordinate onto the calibrated ground plane. Zone settings currently live in memory and reset when the API restarts; detection uses the ROI and analytics uses the homography, area, and density thresholds.
+
+## ESP32 alert delivery
+
+Set the ESP32 address in the dashboard's **ESP32 alert unit** panel or with `PUT /api/v1/actuator/config` and body `{"ip":"192.168.1.42"}`. When a camera's confirmed density alert level changes, the backend calls `GET http://<ip>/alert?level=2&zone=<zone_id>&count=<people>` (the zone and level are dynamic). Escalation requires three consecutive inference samples; clearing/de-escalation requires five. The dashboard polls `GET /api/v1/actuator/status`, which proxies the ESP32 `/status` response, including `level` and `acked`.
+
+The ESP32 endpoint should return a successful HTTP status for `/alert` and JSON from `/status`, for example `{"level":2,"acked":false}`. Delivery failures are recorded and shown in the dashboard; the backend does not retry automatically yet.

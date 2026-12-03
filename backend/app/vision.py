@@ -14,6 +14,10 @@ class ZoneGeometry:
     roi: ZoneROI | None = None
     homography: np.ndarray | None = None
 
+    @property
+    def area_sqm(self) -> float | None:
+        return self.calibration.area_sqm if self.calibration else None
+
 
 class ZoneGeometryStore:
     def __init__(self) -> None:

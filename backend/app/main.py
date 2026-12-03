@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+import asyncio
 from pathlib import Path
 import re
 
@@ -8,14 +9,18 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 
 if __package__:
+    from .analytics import CameraAnalyticsWorker
+    from .actuator import Esp32Actuator
     from .camera import CameraWorker
     from .detector import CentroidTracker, PersonDetector
-    from .schemas import CameraCreate, ModelLoadRequest, ModelSettings, PipelineStatus, SimulationTelemetry, ZoneCalibration, ZoneROI
+    from .schemas import ActuatorConfig, CameraCreate, ModelLoadRequest, ModelSettings, PipelineStatus, SimulationTelemetry, ZoneCalibration, ZoneROI
     from .vision import ZoneGeometryStore
 else:  # Also support `uvicorn main:app` from inside backend/.
+    from analytics import CameraAnalyticsWorker
+    from actuator import Esp32Actuator
     from camera import CameraWorker
     from detector import CentroidTracker, PersonDetector
-    from schemas import CameraCreate, ModelLoadRequest, ModelSettings, PipelineStatus, SimulationTelemetry, ZoneCalibration, ZoneROI
+    from schemas import ActuatorConfig, CameraCreate, ModelLoadRequest, ModelSettings, PipelineStatus, SimulationTelemetry, ZoneCalibration, ZoneROI
     from vision import ZoneGeometryStore
 
 cameras: dict[str, CameraWorker] = {}
@@ -23,6 +28,8 @@ latest_simulation: dict = {"connected": False, "telemetry": None}
 zone_geometry = ZoneGeometryStore()
 person_detector: PersonDetector | None = None
 trackers: dict[str, CentroidTracker] = {}
+camera_analytics: dict[str, CameraAnalyticsWorker] = {}
+esp32 = Esp32Actuator()
 UPLOAD_DIR = Path(__file__).resolve().parents[1] / "uploads"
 MAX_UPLOAD_BYTES = 500 * 1024 * 1024
 
@@ -30,6 +37,8 @@ MAX_UPLOAD_BYTES = 500 * 1024 * 1024
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     yield
+    for analytics in list(camera_analytics.values()):
+        await analytics.stop()
     for camera in list(cameras.values()):
         await camera.stop()
 
@@ -49,6 +58,36 @@ async def pipeline_status():
     return PipelineStatus(cameras=[worker.health for worker in cameras.values()])
 
 
+async def start_camera_analytics(camera_id: str, zone_id: str | None) -> None:
+    camera_analytics[camera_id] = CameraAnalyticsWorker(
+        camera_id, zone_id, cameras[camera_id], zone_geometry, lambda: person_detector,
+        esp32.send_alert,
+    )
+    await camera_analytics[camera_id].start()
+
+
+@app.get("/api/v1/cameras/{camera_id}/analytics")
+async def camera_analytics_status(camera_id: str):
+    analytics = camera_analytics.get(camera_id)
+    if analytics is None:
+        raise HTTPException(404, "Camera not found")
+    return analytics.snapshot()
+
+
+@app.put("/api/v1/actuator/config")
+async def configure_actuator(payload: ActuatorConfig):
+    try:
+        esp32.configure(payload.ip)
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from error
+    return {"configured": True, "ip": payload.ip}
+
+
+@app.get("/api/v1/actuator/status")
+async def actuator_status():
+    return await esp32.status()
+
+
 @app.get("/api/v1/vision/model")
 async def vision_model_status():
     return {"loaded": person_detector is not None,
@@ -58,8 +97,6 @@ async def vision_model_status():
 @app.post("/api/v1/vision/model")
 async def load_vision_model(payload: ModelLoadRequest):
     global person_detector
-    import asyncio
-
     try:
         detector = await asyncio.to_thread(
             PersonDetector, payload.model_path, payload.confidence, payload.imgsz,
@@ -136,7 +173,8 @@ async def upload_model(file: UploadFile = File(...), confidence: float = Form(0.
 
 
 @app.post("/api/v1/uploads/video", status_code=201)
-async def upload_video(file: UploadFile = File(...), camera_id: str = Form(...)):
+async def upload_video(file: UploadFile = File(...), camera_id: str = Form(...),
+                       zone_id: str = Form("platform")):
     if not re.fullmatch(r"[\w-]{1,64}", camera_id):
         raise HTTPException(422, "Camera ID may contain letters, numbers, underscores, and hyphens")
     if camera_id in cameras:
@@ -145,13 +183,12 @@ async def upload_video(file: UploadFile = File(...), camera_id: str = Form(...))
     worker = CameraWorker(camera_id, str(path))
     cameras[camera_id] = worker
     await worker.start()
+    await start_camera_analytics(camera_id, zone_id)
     return {"camera_id": camera_id, "filename": path.name, "status": "STARTING"}
 
 
 @app.post("/api/v1/cameras/{camera_id}/analyze")
 async def analyze_latest_frame(camera_id: str, zone_id: str | None = None):
-    import asyncio
-
     worker = cameras.get(camera_id)
     if worker is None:
         raise HTTPException(404, "Camera not found")
@@ -181,26 +218,18 @@ async def stream_camera(camera_id: str, zone_id: str | None = None):
     async def frames():
         import asyncio
 
-        tracker = trackers.setdefault(f"stream:{camera_id}", CentroidTracker())
         while camera_id in cameras:
             frame = worker.latest_frame()
             if frame is not None:
                 annotated = frame.copy()
-                if person_detector is not None:
-                    try:
-                        detections = await asyncio.to_thread(
-                            person_detector.detect, frame, zone_id, zone_geometry, tracker,
-                        )
-                        for detection in detections:
-                            x1, y1, x2, y2 = (int(value) for value in detection.box_xyxy)
-                            cv2.rectangle(annotated, (x1, y1), (x2, y2), (48, 220, 91), 2)
-                            label = f"ID {detection.track_id} · {detection.confidence:.2f}"
-                            cv2.putText(annotated, label, (x1, max(18, y1 - 7)),
-                                        cv2.FONT_HERSHEY_SIMPLEX, 0.55, (48, 220, 91), 2,
-                                        cv2.LINE_AA)
-                    except Exception:
-                        # Keep the video visible if inference fails for an individual frame.
-                        pass
+                analytics = camera_analytics.get(camera_id)
+                for detection in analytics.detections if analytics else []:
+                    x1, y1, x2, y2 = (int(value) for value in detection.box_xyxy)
+                    cv2.rectangle(annotated, (x1, y1), (x2, y2), (48, 220, 91), 2)
+                    label = f"ID {detection.track_id} · {detection.confidence:.2f}"
+                    cv2.putText(annotated, label, (x1, max(18, y1 - 7)),
+                                cv2.FONT_HERSHEY_SIMPLEX, 0.55, (48, 220, 91), 2,
+                                cv2.LINE_AA)
                 ok, encoded = cv2.imencode(".jpg", annotated, [cv2.IMWRITE_JPEG_QUALITY, 82])
                 if ok:
                     yield b"--frame\r\nContent-Type: image/jpeg\r\n\r\n" + encoded.tobytes() + b"\r\n"
@@ -272,6 +301,7 @@ async def add_camera(payload: CameraCreate):
     worker = CameraWorker(payload.camera_id, payload.source)
     cameras[payload.camera_id] = worker
     await worker.start()
+    await start_camera_analytics(payload.camera_id, payload.zone_id)
     return worker.health
 
 
@@ -280,4 +310,7 @@ async def remove_camera(camera_id: str):
     worker = cameras.pop(camera_id, None)
     if worker is None:
         raise HTTPException(404, "Camera not found")
+    analytics = camera_analytics.pop(camera_id, None)
+    if analytics:
+        await analytics.stop()
     await worker.stop()

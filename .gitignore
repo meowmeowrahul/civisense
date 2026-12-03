@@ -12,6 +12,7 @@ dist
 dist-ssr
 *.local
 backend/uploads/
+backend/app/__pycache__/
 videos/
 # Editor directories and files
 .vscode/*

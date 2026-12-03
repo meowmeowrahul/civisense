@@ -1,7 +1,7 @@
 from datetime import datetime
 from enum import StrEnum
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class CameraStatus(StrEnum):
@@ -16,6 +16,7 @@ class CameraStatus(StrEnum):
 class CameraCreate(BaseModel):
     camera_id: str = Field(min_length=1, max_length=64, pattern=r"^[\w-]+$")
     source: str = Field(min_length=1, description="Local device index, video path, or RTSP URL")
+    zone_id: str | None = None
 
 
 class CameraHealth(BaseModel):
@@ -34,6 +35,13 @@ class ZoneCalibration(BaseModel):
     image_points: list[tuple[float, float]] = Field(min_length=4, max_length=4)
     ground_points_m: list[tuple[float, float]] = Field(min_length=4, max_length=4)
     area_sqm: float = Field(gt=0)
+    thresholds: tuple[float, float, float] = (1.5, 2.5, 4.0)
+
+    @model_validator(mode="after")
+    def validate_threshold_order(self):
+        if not 0 < self.thresholds[0] < self.thresholds[1] < self.thresholds[2]:
+            raise ValueError("Density thresholds must be positive and increase from advisory to critical")
+        return self
 
 
 class ZoneROI(BaseModel):
@@ -66,6 +74,25 @@ class PersonDetection(BaseModel):
     foot_point: tuple[float, float]
     ground_point_m: tuple[float, float] | None = None
     zone_id: str | None = None
+
+
+class CameraAnalytics(BaseModel):
+    camera_id: str
+    zone_id: str | None = None
+    model_loaded: bool
+    detection_count: int = 0
+    density_per_sqm: float | None = None
+    alert_level: int = 0
+    net_inflow_per_min: float | None = None
+    ttt_seconds: int | None = None
+    inference_fps: float = 0
+    updated_at: datetime | None = None
+    error: str | None = None
+    detections: list[PersonDetection] = []
+
+
+class ActuatorConfig(BaseModel):
+    ip: str = Field(min_length=1, max_length=255, pattern=r"^[A-Za-z0-9.-]+(?::[0-9]{1,5})?$")
 
 
 class PipelineStatus(BaseModel):
