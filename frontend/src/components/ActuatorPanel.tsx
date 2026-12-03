@@ -13,6 +13,7 @@ export function ActuatorPanel() {
   const [ip, setIp] = useState('');
   const [status, setStatus] = useState<ActuatorStatus | null>(null);
   const [message, setMessage] = useState('');
+  const [messageError, setMessageError] = useState(false);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -35,7 +36,7 @@ export function ActuatorPanel() {
 
   const configure = async (event: FormEvent) => {
     event.preventDefault();
-    setBusy(true); setMessage('');
+    setBusy(true); setMessage('Saving target…'); setMessageError(false);
     try {
       const response = await fetch('/api/v1/actuator/config', {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
@@ -43,9 +44,10 @@ export function ActuatorPanel() {
       });
       const body = await response.json();
       if (!response.ok) throw new Error(body.detail ?? 'Could not configure ESP32');
-      setMessage(`ESP32 target saved: ${body.ip}`);
+      setMessage(`Target saved: ${body.ip}`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Request failed');
+      setMessageError(true);
     } finally { setBusy(false); }
   };
 
@@ -58,14 +60,14 @@ export function ActuatorPanel() {
       </div>
       <form className="actuator-form" onSubmit={configure}>
         <label>ESP32 IP or hostname<input value={ip} onChange={(event) => setIp(event.target.value)} placeholder="192.168.1.42" required /></label>
-        <button className="config-button" disabled={busy}>Save target</button>
+        <button className="config-button" disabled={busy}>{busy ? 'Saving…' : 'Save target'}</button>
       </form>
       <div className="actuator-readout">
         <div><span>Device level</span><b>{deviceLevel == null ? '—' : `Level ${deviceLevel}`}</b></div>
         <div><span>Marshal ACK</span><b>{status?.device?.acked == null ? '—' : status.device.acked ? 'Acknowledged' : 'Waiting'}</b></div>
         <div><span>Last dispatch</span><b>{status?.last_delivery?.sent ? `Level ${status.last_delivery.level} · Zone ${status.last_delivery.zone}` : status?.last_delivery?.error || 'No alert sent'}</b></div>
       </div>
-      {message && <p className="config-message" role="status">{message}</p>}
+      {message && <p className={`config-message ${messageError ? 'is-error' : 'is-success'}`} role={messageError ? 'alert' : 'status'}>{message}</p>}
       {status?.error && <p className="actuator-error">{status.error}</p>}
     </section>
   );

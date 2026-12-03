@@ -11,7 +11,7 @@ interface Analytics {
   model_loaded: boolean;
 }
 
-export function LiveVideoPanel() {
+export function LiveVideoPanel({ onConfigureUpload }: { onConfigureUpload: () => void }) {
   const [cameras, setCameras] = useState<Camera[]>([]);
   const [selectedId, setSelectedId] = useState('');
   const [zoneId, setZoneId] = useState('platform');
@@ -63,20 +63,23 @@ export function LiveVideoPanel() {
   return (
     <section className="panel live-video-panel">
       <div className="panel-head">
-        <div><h2>Live edge view</h2><span className="panel-sub">Local video · person detections overlay</span></div>
+        <div><h2>Live feed</h2></div>
         <span className={`connection-state ${connected ? 'is-online' : 'is-offline'}`}><i />{connected ? 'EDGE LINK' : 'API OFFLINE'}</span>
       </div>
       <div className="video-tools">
         <label>Replay camera<select value={selectedId} onChange={(event) => setSelectedId(event.target.value)}>
           {!cameras.length && <option value="">No uploaded video yet</option>}
-          {cameras.map((item) => <option key={item.camera_id} value={item.camera_id}>{item.camera_id} · {item.status}</option>)}
+          {cameras.map((item) => <option key={item.camera_id} value={item.camera_id}>{item.camera_id}</option>)}
         </select></label>
         <label>Detection zone<input value={zoneId} onChange={(event) => setZoneId(event.target.value)} /></label>
         <span className="video-state">{camera?.status ?? (connected ? 'Waiting for video' : 'Backend disconnected')}</span>
       </div>
       <div className="video-stage">
         {stream ? <img src={stream} alt={`Live camera view for ${selectedId}, with person detection boxes when a model is loaded`} /> :
-          <div className="video-empty"><span className="video-crosshair">＋</span><b>Upload a replay clip to begin</b><p>Use the Vision setup panel to add a video. Its feed will appear here with green boxes after a person model is loaded.</p></div>}
+          <button type="button" className="video-empty" onClick={onConfigureUpload}>
+            <span className="video-crosshair">＋</span><b>Upload a replay clip to begin</b>
+            <p>Open backend setup to add a video. A loaded person model adds green detection boxes.</p>
+          </button>}
       </div>
       <div className="live-metrics" aria-live="polite">
         <div><span>People tracked</span><b>{analytics?.model_loaded ? analytics.detection_count : '—'}</b></div>
@@ -85,7 +88,7 @@ export function LiveVideoPanel() {
         <div><span>Net inflow</span><b>{analytics?.net_inflow_per_min == null ? '—' : `${analytics.net_inflow_per_min.toFixed(1)} /min`}</b></div>
         <div><span>Inference</span><b>{analytics?.model_loaded ? `${analytics.inference_fps.toFixed(1)} FPS` : 'Model not loaded'}</b></div>
       </div>
-      <div className="video-legend"><span><i />Person detection</span><span>Processed locally · frames are streamed from the edge API</span></div>
+      <div className="video-legend"><span><i />Person detection</span></div>
     </section>
   );
 }

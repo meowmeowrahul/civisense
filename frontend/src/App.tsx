@@ -6,13 +6,15 @@ import { LiveVideoPanel } from './components/LiveVideoPanel';
 import { ActuatorPanel } from './components/ActuatorPanel';
 import { EventLogPanel } from './components/EventLogPanel';
 import { FloorPlanPanel } from './components/FloorPlanPanel';
-import { Header } from './components/Header';
+import { Header, type DashboardPage } from './components/Header';
 import { MarshalUnitPanel } from './components/MarshalUnitPanel';
 import { TelemetryPanel } from './components/TelemetryPanel';
 import { ZoneThresholdsPanel } from './components/ZoneThresholdsPanel';
 import { useCrowdSimulation } from './hooks/useCrowdSimulation';
 
 export function App() {
+  const [activePage, setActivePage] = useState<DashboardPage>('live');
+  const [menuOpen, setMenuOpen] = useState(false);
   const [demoMode, setDemoMode] = useState(false);
   const {
     snapshot,
@@ -32,18 +34,20 @@ export function App() {
   return (
     <>
       <div className="wrap">
-        <Header />
-        <div className="mode-toolbar">
-          <div><b>{demoMode ? 'Simulation demo' : 'Live camera mode'}</b><span>{demoMode ? 'Synthetic crowd and alert telemetry' : 'Uploaded video with edge detection overlay'}</span></div>
+        <Header activePage={activePage} menuOpen={menuOpen}
+          onToggleMenu={() => setMenuOpen((open) => !open)}
+          onNavigate={(page) => { setActivePage(page); setMenuOpen(false); }} />
+        {activePage === 'live' && <div className={`mode-toolbar ${demoMode ? 'demo-active' : ''}`}>
+          {demoMode && <b>Simulation demo</b>}
           <button type="button" className="mode-toggle" aria-pressed={demoMode} onClick={() => setDemoMode((value) => !value)}>
             {demoMode ? 'Return to live video' : 'Play demo'}
           </button>
-        </div>
-        <main>
-          {!demoMode ? <>
-            <div className="col"><LiveVideoPanel /></div>
-            <div className="col"><ActuatorPanel /><BackendPanel snapshot={snapshot} /><VisionConfigPanel /></div>
-          </> : <>
+        </div>}
+        <main className={`page-${activePage} ${activePage === 'live' && !demoMode ? 'is-live' : ''}`}>
+          {activePage === 'live' && !demoMode && <LiveVideoPanel onConfigureUpload={() => setActivePage('backend')} />}
+          {activePage === 'esp32' && <ActuatorPanel />}
+          {activePage === 'backend' && <div className="backend-page-content"><BackendPanel /><VisionConfigPanel /></div>}
+          {activePage === 'live' && demoMode && <>
             <div className="col">
               <FloorPlanPanel
                 totalPeople={snapshot.totalPeople} peakDensity={snapshot.peakDensity}
@@ -53,8 +57,6 @@ export function App() {
                 countsRef={countsRef} onSelectScenario={selectScenario} onTogglePlay={togglePlay}
               />
               <ZoneThresholdsPanel zones={snapshot.zones} />
-              <BackendPanel snapshot={snapshot} />
-              <ActuatorPanel />
             </div>
             <div className="col">
               <MarshalUnitPanel shownLevel={snapshot.shownLevel} acked={snapshot.acked}
@@ -68,7 +70,7 @@ export function App() {
         </main>
       </div>
 
-      {demoMode && <AlertToast toast={snapshot.toast} onDismiss={dismissToast} />}
+      {activePage === 'live' && demoMode && <AlertToast toast={snapshot.toast} onDismiss={dismissToast} />}
     </>
   );
 }
