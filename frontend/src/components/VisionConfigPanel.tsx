@@ -1,0 +1,119 @@
+import { FormEvent, useState } from 'react';
+
+const defaultImagePoints = '[[120,80],[980,80],[1120,680],[60,680]]';
+const defaultGroundPoints = '[[0,0],[12,0],[12,8],[0,8]]';
+const defaultPolygon = '[[120,80],[980,80],[1120,680],[60,680]]';
+
+async function readResponse(response: Response) {
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.detail ?? `Request failed (${response.status})`);
+  return body;
+}
+
+export function VisionConfigPanel() {
+  const [zoneId, setZoneId] = useState('platform');
+  const [imagePoints, setImagePoints] = useState(defaultImagePoints);
+  const [groundPoints, setGroundPoints] = useState(defaultGroundPoints);
+  const [polygon, setPolygon] = useState(defaultPolygon);
+  const [area, setArea] = useState('96');
+  const [confidence, setConfidence] = useState('0.35');
+  const [imgsz, setImgsz] = useState('960');
+  const [cameraId, setCameraId] = useState('replay-1');
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const run = async (action: () => Promise<string>) => {
+    setBusy(true);
+    setMessage('');
+    try { setMessage(await action()); }
+    catch (error) { setMessage(error instanceof Error ? error.message : 'Request failed'); }
+    finally { setBusy(false); }
+  };
+
+  const saveGeometry = async (event: FormEvent) => {
+    event.preventDefault();
+    await run(async () => {
+      const roi = await fetch(`/api/v1/zones/${encodeURIComponent(zoneId)}/roi`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ zone_id: zoneId, polygon: JSON.parse(polygon) }),
+      });
+      await readResponse(roi);
+      const calibration = await fetch(`/api/v1/zones/${encodeURIComponent(zoneId)}/calibration`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ zone_id: zoneId, image_points: JSON.parse(imagePoints),
+          ground_points_m: JSON.parse(groundPoints), area_sqm: Number(area) }),
+      });
+      await readResponse(calibration);
+      return `ROI and calibration saved for ${zoneId}.`;
+    });
+  };
+
+  const uploadModel = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const file = new FormData(event.currentTarget).get('model');
+    if (!(file instanceof File) || !file.size) { setMessage('Choose a model file first.'); return; }
+    await run(async () => {
+      const data = new FormData(); data.append('file', file); data.append('confidence', confidence); data.append('imgsz', imgsz);
+      const result = await readResponse(await fetch('/api/v1/uploads/model', { method: 'POST', body: data }));
+      return `Loaded ${result.filename} · ${result.imgsz}px inference · ${result.confidence} confidence.`;
+    });
+  };
+
+  const applyModelSettings = async () => run(async () => {
+    const result = await readResponse(await fetch('/api/v1/vision/model/settings', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ confidence: Number(confidence), imgsz: Number(imgsz) }),
+    }));
+    return `Inference updated · ${result.imgsz}px · ${result.confidence} confidence.`;
+  });
+
+  const uploadVideo = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const file = new FormData(event.currentTarget).get('video');
+    if (!(file instanceof File) || !file.size) { setMessage('Choose a video file first.'); return; }
+    await run(async () => {
+      const data = new FormData(); data.append('file', file); data.append('camera_id', cameraId);
+      const result = await readResponse(await fetch('/api/v1/uploads/video', { method: 'POST', body: data }));
+      return `Replay camera ${result.camera_id} registered.`;
+    });
+  };
+
+  return (
+    <section className="panel vision-config">
+      <div className="panel-head">
+        <h2>Vision setup</h2><span className="panel-sub">Local camera and model configuration</span>
+      </div>
+      <form onSubmit={saveGeometry} className="config-form">
+        <h3>Zone geometry</h3>
+        <label>Zone ID<input value={zoneId} onChange={(e) => setZoneId(e.target.value)} required /></label>
+        <div className="config-columns">
+          <label>ROI polygon · image pixels<textarea value={polygon} onChange={(e) => setPolygon(e.target.value)} required /></label>
+          <label>Calibration image points<textarea value={imagePoints} onChange={(e) => setImagePoints(e.target.value)} required /></label>
+          <label>Ground points · metres<textarea value={groundPoints} onChange={(e) => setGroundPoints(e.target.value)} required /></label>
+        </div>
+        <label className="area-field">Floor area · m²<input type="number" min="0.1" step="0.1" value={area} onChange={(e) => setArea(e.target.value)} required /></label>
+        <button className="config-button" disabled={busy}>Save ROI and calibration</button>
+      </form>
+
+      <div className="upload-grid">
+        <form onSubmit={uploadModel} className="upload-card">
+          <h3>Person model</h3>
+          <p>Upload local Ultralytics weights (.pt, .onnx, .engine), up to 500 MB. Larger input helps detect distant people.</p>
+          <label>Model file<input name="model" type="file" accept=".pt,.onnx,.engine" required /></label>
+          <label>Confidence threshold<input type="number" min="0" max="1" step="0.05" value={confidence} onChange={(e) => setConfidence(e.target.value)} /></label>
+          <label>Inference image size<select value={imgsz} onChange={(e) => setImgsz(e.target.value)}><option value="960">960 px · balanced</option><option value="1280">1280 px · more detail, slower</option></select></label>
+          <button type="button" className="config-button secondary-config-button" disabled={busy} onClick={() => void applyModelSettings()}>Apply to loaded model</button>
+          <button className="config-button" disabled={busy}>Upload and load model</button>
+        </form>
+        <form onSubmit={uploadVideo} className="upload-card">
+          <h3>Replay video</h3>
+          <p>Upload a clip to register it as a local replay camera.</p>
+          <label>Camera ID<input value={cameraId} onChange={(e) => setCameraId(e.target.value)} required /></label>
+          <label>Video file<input name="video" type="file" accept=".mp4,.avi,.mov,.mkv" required /></label>
+          <button className="config-button" disabled={busy}>Upload and add camera</button>
+        </form>
+      </div>
+      {message && <p className="config-message" role="status">{message}</p>}
+    </section>
+  );
+}

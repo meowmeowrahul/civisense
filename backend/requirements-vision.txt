@@ -1,0 +1,2 @@
+# Install after requirements.txt to enable local person detection.
+ultralytics>=8.3,<9

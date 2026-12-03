@@ -78,7 +78,7 @@ function buildToast(
   };
 }
 
-export function useCrowdSimulation() {
+export function useCrowdSimulation(enabled = true) {
   const peopleRef = useRef<Person[]>(createInitialCrowd());
   const stepRef = useRef(0);
   const shownRef = useRef<AlertLevel>(0);
@@ -199,6 +199,7 @@ export function useCrowdSimulation() {
   }, [appendLog]);
 
   useEffect(() => {
+    if (!enabled) return;
     const rampId = window.setInterval(() => {
       rampCrowd(peopleRef.current, stepRef.current);
     }, 110);
@@ -334,17 +335,17 @@ export function useCrowdSimulation() {
         window.clearTimeout(toastTimerRef.current);
       }
     };
-  }, [appendLog]);
+  }, [appendLog, enabled]);
 
   useEffect(() => {
-    if (!play) return;
+    if (!enabled || !play) return;
     const id = window.setInterval(() => {
       const next = (stepRef.current + 1) % SCENARIOS.length;
       stepRef.current = next;
       setStep(next);
     }, 9000);
     return () => window.clearInterval(id);
-  }, [play]);
+  }, [enabled, play]);
 
   return {
     snapshot: { ...snapshot, step, play },
