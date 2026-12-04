@@ -31,6 +31,26 @@ export function App() {
 
   const activeZone = snapshot.zones[snapshot.activeZoneIndex];
 
+  const activateSensors = async () => {
+    const response = await fetch('/api/v1/actuator/alert', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        level: snapshot.payload.alert_level,
+        zone: snapshot.payload.zone_id.replace(/^zone_/, '').toUpperCase(),
+        count: snapshot.payload.people_count,
+      }),
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(body.detail ?? 'Could not send alert to the ESP32');
+    dismissToast();
+  };
+
+  const checkLiveFeed = () => {
+    setActivePage('live');
+    setDemoMode(false);
+    dismissToast();
+  };
+
   return (
     <>
       <div className="wrap">
@@ -70,7 +90,10 @@ export function App() {
         </main>
       </div>
 
-      {activePage === 'live' && demoMode && <AlertToast toast={snapshot.toast} onDismiss={dismissToast} />}
+      {activePage === 'live' && demoMode && <AlertToast toast={snapshot.toast}
+        zone={snapshot.payload.zone_id.replace(/^zone_/, '').toUpperCase()}
+        count={snapshot.payload.people_count} onActivateSensors={activateSensors}
+        onCheckLiveFeed={checkLiveFeed} />}
     </>
   );
 }

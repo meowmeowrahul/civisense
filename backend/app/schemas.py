@@ -95,6 +95,12 @@ class ActuatorConfig(BaseModel):
     ip: str = Field(min_length=1, max_length=255, pattern=r"^[A-Za-z0-9.-]+(?::[0-9]{1,5})?$")
 
 
+class ActuatorAlert(BaseModel):
+    level: int = Field(ge=1, le=3)
+    zone: str = Field(min_length=1, max_length=64)
+    count: int = Field(ge=0)
+
+
 class PipelineStatus(BaseModel):
     service: str = "civisense-edge"
     stages: list[str] = [

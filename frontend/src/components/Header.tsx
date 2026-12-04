@@ -45,7 +45,7 @@ export function Header({ activePage, menuOpen, onToggleMenu, onNavigate }: Heade
         <img className="brand-logo" src={logoUrl} alt="CiviSense" />
         <div className="brand-divider" aria-hidden="true" />
         <div className="brand-text">
-          <h1>CiviSense- Crowd Monitoring System</h1>
+          <h1>CiviSense - Crowd Monitoring System</h1>
           <p className="venue">Platform Hall</p>
         </div>
       </div>

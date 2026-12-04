@@ -13,14 +13,14 @@ if __package__:
     from .actuator import Esp32Actuator
     from .camera import CameraWorker
     from .detector import CentroidTracker, PersonDetector
-    from .schemas import ActuatorConfig, CameraCreate, ModelLoadRequest, ModelSettings, PipelineStatus, SimulationTelemetry, ZoneCalibration, ZoneROI
+    from .schemas import ActuatorAlert, ActuatorConfig, CameraCreate, ModelLoadRequest, ModelSettings, PipelineStatus, SimulationTelemetry, ZoneCalibration, ZoneROI
     from .vision import ZoneGeometryStore
 else:  # Also support `uvicorn main:app` from inside backend/.
     from analytics import CameraAnalyticsWorker
     from actuator import Esp32Actuator
     from camera import CameraWorker
     from detector import CentroidTracker, PersonDetector
-    from schemas import ActuatorConfig, CameraCreate, ModelLoadRequest, ModelSettings, PipelineStatus, SimulationTelemetry, ZoneCalibration, ZoneROI
+    from schemas import ActuatorAlert, ActuatorConfig, CameraCreate, ModelLoadRequest, ModelSettings, PipelineStatus, SimulationTelemetry, ZoneCalibration, ZoneROI
     from vision import ZoneGeometryStore
 
 cameras: dict[str, CameraWorker] = {}
@@ -86,6 +86,16 @@ async def configure_actuator(payload: ActuatorConfig):
 @app.get("/api/v1/actuator/status")
 async def actuator_status():
     return await esp32.status()
+
+
+@app.post("/api/v1/actuator/alert")
+async def manually_send_actuator_alert(payload: ActuatorAlert):
+    if not esp32.base_url:
+        raise HTTPException(409, "Configure the ESP32 IP before activating sensors")
+    delivery = await esp32.send_alert(payload.level, payload.zone, payload.count)
+    if not delivery["sent"]:
+        raise HTTPException(502, delivery.get("error", "ESP32 alert delivery failed"))
+    return {"accepted": True, **delivery}
 
 
 @app.get("/api/v1/vision/model")
