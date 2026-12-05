@@ -28,7 +28,7 @@ function uploadWithProgress(url: string, data: FormData, onProgress: (value: num
   });
 }
 
-export function VisionConfigPanel() {
+export function VisionConfigPanel({ onCameraAdded }: { onCameraAdded: (cameraId: string) => void }) {
   const [zoneId, setZoneId] = useState('platform');
   const [imagePoints, setImagePoints] = useState(defaultImagePoints);
   const [groundPoints, setGroundPoints] = useState(defaultGroundPoints);
@@ -38,6 +38,9 @@ export function VisionConfigPanel() {
   const [confidence, setConfidence] = useState('0.35');
   const [imgsz, setImgsz] = useState('960');
   const [cameraId, setCameraId] = useState('replay-1');
+  const [sourceMode, setSourceMode] = useState<'upload' | 'camera'>('upload');
+  const [cameraType, setCameraType] = useState<'webcam' | 'rtsp'>('webcam');
+  const [cameraSource, setCameraSource] = useState('0');
   const [message, setMessage] = useState('');
   const [messageType, setMessageType] = useState<'info' | 'success' | 'error'>('info');
   const [busy, setBusy] = useState(false);
@@ -100,9 +103,19 @@ export function VisionConfigPanel() {
     await run('Uploading replay…', async () => {
       const data = new FormData(); data.append('file', file); data.append('camera_id', cameraId); data.append('zone_id', zoneId);
       const result = await uploadWithProgress('/api/v1/uploads/video', data, setUploadProgress);
+      onCameraAdded(String(result.camera_id));
       return `Replay camera ${result.camera_id} registered.`;
     });
   };
+
+  const connectCamera = async () => run('Connecting camera…', async () => {
+    const result = await readResponse(await fetch('/api/v1/cameras', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ camera_id: cameraId, source: cameraSource.trim(), zone_id: zoneId }),
+    }));
+    onCameraAdded(String(result.camera_id));
+    return `Camera ${result.camera_id} registered.`;
+  });
 
   return (
     <section className="panel vision-config">
@@ -134,13 +147,25 @@ export function VisionConfigPanel() {
           <button type="button" className="config-button secondary-config-button" disabled={busy} onClick={() => void applyModelSettings()}>{busy && busyLabel === 'Applying model settings…' ? busyLabel : 'Apply to loaded model'}</button>
           <button className="config-button" disabled={busy}>{busy && busyLabel === 'Uploading and loading model…' ? busyLabel : 'Upload and load model'}</button>
         </form>
-        <form onSubmit={uploadVideo} className="upload-card">
-          <h3>Replay video</h3>
-          <p>Upload a clip to register it as a local replay camera.</p>
+        <section className="upload-card">
+          <h3>Camera source</h3>
+          <p>Use a replay clip, attached webcam, or IP camera stream.</p>
+          <div className="source-switch" role="group" aria-label="Camera source type">
+            <button type="button" className={sourceMode === 'upload' ? 'selected' : ''} aria-pressed={sourceMode === 'upload'} onClick={() => setSourceMode('upload')}>Upload replay</button>
+            <button type="button" className={sourceMode === 'camera' ? 'selected' : ''} aria-pressed={sourceMode === 'camera'} onClick={() => setSourceMode('camera')}>Connect camera</button>
+          </div>
           <label>Camera ID<input value={cameraId} onChange={(e) => setCameraId(e.target.value)} required /></label>
-          <label>Video file<input name="video" type="file" accept=".mp4,.avi,.mov,.mkv" required /></label>
-          <button className="config-button" disabled={busy}>{busy && busyLabel === 'Uploading replay…' ? busyLabel : 'Upload and add camera'}</button>
-        </form>
+          {sourceMode === 'upload' ? <form onSubmit={uploadVideo} className="source-form">
+            <label>Video file<input name="video" type="file" accept=".mp4,.avi,.mov,.mkv" required /></label>
+            <button className="config-button" disabled={busy}>{busy && busyLabel === 'Uploading replay…' ? busyLabel : 'Upload and add camera'}</button>
+          </form> : <div className="source-form">
+            <label>Connection type<select value={cameraType} onChange={(e) => {
+              const type = e.target.value as 'webcam' | 'rtsp'; setCameraType(type); setCameraSource(type === 'webcam' ? '0' : 'rtsp://');
+            }}><option value="webcam">Attached webcam</option><option value="rtsp">RTSP / IP camera</option></select></label>
+            <label>{cameraType === 'webcam' ? 'Device index' : 'Stream URL'}<input value={cameraSource} onChange={(e) => setCameraSource(e.target.value)} placeholder={cameraType === 'webcam' ? '0' : 'rtsp://camera-address/stream'} /></label>
+            <button type="button" className="config-button" disabled={busy || !cameraSource.trim()} onClick={() => void connectCamera()}>{busy && busyLabel === 'Connecting camera…' ? busyLabel : 'Connect camera'}</button>
+          </div>}
+        </section>
       </div>
       {busy && uploadProgress !== null && <div className="upload-progress" role="status"><div><span>{busyLabel}</span><b>{uploadProgress}%</b></div><progress value={uploadProgress} max="100" /></div>}
       {message && <p className={`config-message is-${messageType}`} role={messageType === 'error' ? 'alert' : 'status'}>{message}</p>}

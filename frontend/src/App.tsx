@@ -14,6 +14,7 @@ import { useCrowdSimulation } from './hooks/useCrowdSimulation';
 
 export function App() {
   const [activePage, setActivePage] = useState<DashboardPage>('live');
+  const [selectedCameraId, setSelectedCameraId] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
   const [demoMode, setDemoMode] = useState(false);
   const {
@@ -64,9 +65,12 @@ export function App() {
           </button>
         </div>}
         <main className={`page-${activePage} ${activePage === 'live' && !demoMode ? 'is-live' : ''}`}>
-          {activePage === 'live' && !demoMode && <LiveVideoPanel onConfigureUpload={() => setActivePage('backend')} />}
+          {activePage === 'live' && !demoMode && <LiveVideoPanel onConfigureUpload={() => setActivePage('backend')}
+            selectedCameraId={selectedCameraId} onCameraChange={setSelectedCameraId} />}
           {activePage === 'esp32' && <ActuatorPanel />}
-          {activePage === 'backend' && <div className="backend-page-content"><BackendPanel /><VisionConfigPanel /></div>}
+          {activePage === 'backend' && <div className="backend-page-content"><BackendPanel /><VisionConfigPanel onCameraAdded={(cameraId) => {
+            setSelectedCameraId(cameraId); setActivePage('live'); setDemoMode(false);
+          }} /></div>}
           {activePage === 'live' && demoMode && <>
             <div className="col">
               <FloorPlanPanel

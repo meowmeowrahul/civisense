@@ -12,9 +12,13 @@ interface Analytics {
   error: string | null;
 }
 
-export function LiveVideoPanel({ onConfigureUpload }: { onConfigureUpload: () => void }) {
+export function LiveVideoPanel({ onConfigureUpload, selectedCameraId, onCameraChange }: {
+  onConfigureUpload: () => void;
+  selectedCameraId: string;
+  onCameraChange: (cameraId: string) => void;
+}) {
   const [cameras, setCameras] = useState<Camera[]>([]);
-  const [selectedId, setSelectedId] = useState('');
+  const selectedId = selectedCameraId;
   const [zoneId, setZoneId] = useState('platform');
   const [connected, setConnected] = useState(true);
   const [analytics, setAnalytics] = useState<Analytics | null>(null);
@@ -48,7 +52,7 @@ export function LiveVideoPanel({ onConfigureUpload }: { onConfigureUpload: () =>
         const next: Camera[] = data.cameras;
         setCameras(next);
         setConnected(true);
-        setSelectedId((current) => current || next.at(-1)?.camera_id || '');
+        if (!selectedId && next.length) onCameraChange(next.at(-1)!.camera_id);
       } catch {
         if (active) setConnected(false);
       }
@@ -56,7 +60,7 @@ export function LiveVideoPanel({ onConfigureUpload }: { onConfigureUpload: () =>
     void refresh();
     const timer = window.setInterval(() => void refresh(), 2000);
     return () => { active = false; window.clearInterval(timer); };
-  }, []);
+  }, [selectedId, onCameraChange]);
 
   useEffect(() => {
     if (!selectedId) { setAnalytics(null); return; }
@@ -108,7 +112,7 @@ export function LiveVideoPanel({ onConfigureUpload }: { onConfigureUpload: () =>
         <span className={`connection-state ${connected ? 'is-online' : 'is-offline'}`}><i />{connected ? 'EDGE LINK' : 'API OFFLINE'}</span>
       </div>
       <div className="video-tools">
-        <label>Replay camera<select value={selectedId} onChange={(event) => setSelectedId(event.target.value)}>
+        <label>Camera<select value={selectedId} onChange={(event) => onCameraChange(event.target.value)}>
           {!cameras.length && <option value="">No uploaded video yet</option>}
           {cameras.map((item) => <option key={item.camera_id} value={item.camera_id}>{item.camera_id}</option>)}
         </select></label>

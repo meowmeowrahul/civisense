@@ -529,6 +529,42 @@ main.page-live.is-live .video-stage { height: calc(100vh - 330px); min-height: 4
   background: var(--bg);
 }
 
+.source-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: white;
+}
+
+.source-switch button {
+  border: 0;
+  border-radius: 4px;
+  padding: 7px 6px;
+  background: transparent;
+  color: var(--muted);
+  font: 500 10px "IBM Plex Sans", sans-serif;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.source-switch button.selected { background: var(--navy); color: white; }
+.source-switch button:focus-visible { outline: 2px solid var(--teal); outline-offset: 1px; }
+
+.source-form { display: flex; flex-direction: column; gap: 9px; }
+.source-form input, .source-form select {
+  min-width: 0;
+  width: 100%;
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  padding: 8px 9px;
+  background: #fbfdfd;
+  color: var(--navy);
+  font: 11px "IBM Plex Mono", monospace;
+}
+
 .upload-card p {
   margin: -7px 0 2px;
   color: var(--muted);
