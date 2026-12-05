@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { AlertToast } from './components/AlertToast';
 import { BackendPanel } from './components/BackendPanel';
 import { VisionConfigPanel } from './components/VisionConfigPanel';
@@ -13,13 +13,43 @@ import { TelemetryPanel } from './components/TelemetryPanel';
 import { ZoneThresholdsPanel } from './components/ZoneThresholdsPanel';
 import { useCrowdSimulation } from './hooks/useCrowdSimulation';
 
+const VALID_PAGES: DashboardPage[] = ['live', 'demo', 'esp32', 'backend'];
+
+function pageFromHash(): DashboardPage {
+  const hash = window.location.hash.replace(/^#\/?/, '') as DashboardPage;
+  return VALID_PAGES.includes(hash) ? hash : 'live';
+}
+
 export function App() {
   const [showSplash, setShowSplash] = useState(true);
-  const [activePage, setActivePage] = useState<DashboardPage>('live');
+  const [activePage, setActivePage] = useState<DashboardPage>(pageFromHash);
   const [selectedCameraId, setSelectedCameraId] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
-  const [demoMode, setDemoMode] = useState(false);
+  const demoMode = activePage === 'demo';
   const handleSplashComplete = useCallback(() => setShowSplash(false), []);
+
+  const selectPage = useCallback((page: DashboardPage) => {
+    setActivePage(page);
+    const nextHash = `#${page}`;
+    if (window.location.hash !== nextHash) {
+      window.location.hash = nextHash;
+    }
+  }, []);
+
+  const navigateTo = useCallback((page: DashboardPage) => {
+    selectPage(page);
+    setMenuOpen(false);
+  }, [selectPage]);
+
+  useEffect(() => {
+    const onHashChange = () => {
+      setActivePage(pageFromHash());
+      setMenuOpen(false);
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
   const {
     snapshot,
     peopleRef,
@@ -50,8 +80,7 @@ export function App() {
   };
 
   const checkLiveFeed = () => {
-    setActivePage('live');
-    setDemoMode(false);
+    navigateTo('live');
     dismissToast();
   };
 
@@ -59,23 +88,37 @@ export function App() {
     <>
       {showSplash && <SplashScreen onComplete={handleSplashComplete} />}
       <div className={`wrap ${showSplash ? 'is-masked' : 'is-ready'}`} aria-hidden={showSplash}>
-        <Header activePage={activePage} menuOpen={menuOpen}
+        <Header
+          activePage={activePage}
+          menuOpen={menuOpen}
           onToggleMenu={() => setMenuOpen((open) => !open)}
-          onNavigate={(page) => { setActivePage(page); setMenuOpen(false); }} />
-        {activePage === 'live' && <div className={`mode-toolbar ${demoMode ? 'demo-active' : ''}`}>
-          {demoMode && <b>Simulation demo</b>}
-          <button type="button" className="mode-toggle" aria-pressed={demoMode} onClick={() => setDemoMode((value) => !value)}>
-            {demoMode ? 'Return to live video' : 'Play demo'}
-          </button>
-        </div>}
-        <main key={`${activePage}-${demoMode}`} className={`page-enter page-${activePage} ${activePage === 'live' && !demoMode ? 'is-live' : ''}`}>
-          {activePage === 'live' && !demoMode && <LiveVideoPanel onConfigureUpload={() => setActivePage('backend')}
-            selectedCameraId={selectedCameraId} onCameraChange={setSelectedCameraId} />}
+          onCloseMenu={() => setMenuOpen(false)}
+          onNavigate={selectPage}
+        />
+        <main
+          key={activePage}
+          className={`page-enter page-${demoMode ? 'live' : activePage} ${activePage === 'live' ? 'is-live' : ''}`}
+        >
+          {activePage === 'live' && (
+            <LiveVideoPanel
+              onConfigureUpload={() => navigateTo('backend')}
+              selectedCameraId={selectedCameraId}
+              onCameraChange={setSelectedCameraId}
+            />
+          )}
           {activePage === 'esp32' && <ActuatorPanel />}
-          {activePage === 'backend' && <div className="backend-page-content"><BackendPanel /><VisionConfigPanel onCameraAdded={(cameraId) => {
-            setSelectedCameraId(cameraId); setActivePage('live'); setDemoMode(false);
-          }} /></div>}
-          {activePage === 'live' && demoMode && <>
+          {activePage === 'backend' && (
+            <div className="backend-page-content">
+              <BackendPanel />
+              <VisionConfigPanel
+                onCameraAdded={(cameraId) => {
+                  setSelectedCameraId(cameraId);
+                  navigateTo('live');
+                }}
+              />
+            </div>
+          )}
+          {demoMode && <>
             <div className="col">
               <FloorPlanPanel
                 totalPeople={snapshot.totalPeople} peakDensity={snapshot.peakDensity}
@@ -98,7 +141,7 @@ export function App() {
         </main>
       </div>
 
-      {activePage === 'live' && demoMode && <AlertToast toast={snapshot.toast}
+      {demoMode && <AlertToast toast={snapshot.toast}
         zone={snapshot.payload.zone_id.replace(/^zone_/, '').toUpperCase()}
         count={snapshot.payload.people_count} onActivateSensors={activateSensors}
         onCheckLiveFeed={checkLiveFeed} />}
