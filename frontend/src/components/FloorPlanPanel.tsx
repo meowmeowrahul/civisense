@@ -27,6 +27,25 @@ interface FloorPlanPanelProps {
 
 const LEVEL_STROKES = ['#b8ccd0', '#f89b15', '#c9312b', '#c9312b'] as const;
 const LEVEL_RGB = ['9,139,137', '248,155,21', '201,49,43', '201,49,43'] as const;
+const HALO_RADIUS = 28;
+
+function createHaloSprites(): HTMLCanvasElement[] {
+  const size = HALO_RADIUS * 2;
+  return LEVEL_RGB.map((rgb) => {
+    const offscreen = document.createElement('canvas');
+    offscreen.width = size;
+    offscreen.height = size;
+    const octx = offscreen.getContext('2d');
+    if (octx) {
+      const grad = octx.createRadialGradient(HALO_RADIUS, HALO_RADIUS, 0, HALO_RADIUS, HALO_RADIUS, HALO_RADIUS);
+      grad.addColorStop(0, `rgba(${rgb}, 0.22)`);
+      grad.addColorStop(1, `rgba(${rgb}, 0)`);
+      octx.fillStyle = grad;
+      octx.fillRect(0, 0, size, size);
+    }
+    return offscreen;
+  });
+}
 
 export function FloorPlanPanel({
   totalPeople,
@@ -59,6 +78,7 @@ export function FloorPlanPanel({
     };
     resize();
     window.addEventListener('resize', resize);
+    const haloSprites = createHaloSprites();
 
     let rafId = 0;
     const render = () => {
@@ -94,12 +114,7 @@ export function FloorPlanPanel({
       });
 
       for (const p of people) {
-        const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, 28);
-        const rgb = LEVEL_RGB[zl[p.z]];
-        g.addColorStop(0, `rgba(${rgb}, 0.22)`);
-        g.addColorStop(1, `rgba(${rgb}, 0)`);
-        ctx.fillStyle = g;
-        ctx.fillRect(p.x - 28, p.y - 28, 56, 56);
+        ctx.drawImage(haloSprites[zl[p.z]], p.x - HALO_RADIUS, p.y - HALO_RADIUS);
       }
 
       ctx.fillStyle = '#09243e';

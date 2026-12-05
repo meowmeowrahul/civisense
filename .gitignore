@@ -12,8 +12,11 @@ dist
 dist-ssr
 *.local
 backend/uploads/
+backend/data/
 backend/app/__pycache__/
+backend/tests/__pycache__/
 backend/.venv/
+.pytest_cache/
 videos/
 # Editor directories and files
 .vscode/*
@@ -26,3 +29,4 @@ videos/
 *.sln
 *.sw?
 .contextshrinker
+EDGE_PIPELINE_IMPLEMENTATION.md

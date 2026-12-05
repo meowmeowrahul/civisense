@@ -144,7 +144,7 @@ export function App() {
       {demoMode && <AlertToast toast={snapshot.toast}
         zone={snapshot.payload.zone_id.replace(/^zone_/, '').toUpperCase()}
         count={snapshot.payload.people_count} onActivateSensors={activateSensors}
-        onCheckLiveFeed={checkLiveFeed} />}
+        onCheckLiveFeed={checkLiveFeed} onDismiss={dismissToast} />}
     </>
   );
 }

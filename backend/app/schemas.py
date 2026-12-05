@@ -19,10 +19,15 @@ class CameraCreate(BaseModel):
     zone_id: str | None = None
 
 
+class CameraZoneUpdate(BaseModel):
+    zone_id: str | None = Field(default=None, max_length=64)
+
+
 class CameraHealth(BaseModel):
     camera_id: str
     status: CameraStatus
     checked_at: datetime
+    zone_id: str | None = None
     fps: float = 0
     mean_luminance: float | None = None
     sharpness: float | None = None
@@ -57,7 +62,7 @@ class ZoneVisionStatus(BaseModel):
 
 
 class ModelLoadRequest(BaseModel):
-    model_path: str = Field(min_length=1, description="Path to local Ultralytics-compatible model weights")
+    model_path: str = Field(min_length=1, description="Filename in uploads/ or path in an allowlisted model directory")
     confidence: float = Field(default=0.35, ge=0, le=1)
     imgsz: int = Field(default=960, ge=320, le=1280)
 
@@ -65,6 +70,18 @@ class ModelLoadRequest(BaseModel):
 class ModelSettings(BaseModel):
     confidence: float = Field(ge=0, le=1)
     imgsz: int = Field(ge=320, le=1280)
+
+
+class UploadModelSelectRequest(BaseModel):
+    filename: str = Field(min_length=1, max_length=255)
+    confidence: float = Field(default=0.35, ge=0, le=1)
+    imgsz: int = Field(default=960, ge=320, le=1280)
+
+
+class UploadVideoSelectRequest(BaseModel):
+    filename: str = Field(min_length=1, max_length=255)
+    camera_id: str = Field(min_length=1, max_length=64, pattern=r"^[\w-]+$")
+    zone_id: str | None = Field(default="platform", max_length=64)
 
 
 class PersonDetection(BaseModel):
@@ -92,7 +109,7 @@ class CameraAnalytics(BaseModel):
 
 
 class ActuatorConfig(BaseModel):
-    ip: str = Field(min_length=1, max_length=255, pattern=r"^[A-Za-z0-9.-]+(?::[0-9]{1,5})?$")
+    ip: str = Field(min_length=1, max_length=255, pattern=r"^[A-Za-z0-9.\[\]:-]+$")
 
 
 class ActuatorAlert(BaseModel):

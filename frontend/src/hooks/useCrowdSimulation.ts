@@ -199,7 +199,16 @@ export function useCrowdSimulation(enabled = true) {
   }, [appendLog]);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      if (toastTimerRef.current !== undefined) {
+        window.clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = undefined;
+      }
+      setSnapshot((prev) => (
+        prev.toast.visible ? { ...prev, toast: { ...prev.toast, visible: false } } : prev
+      ));
+      return;
+    }
     const rampId = window.setInterval(() => {
       rampCrowd(peopleRef.current, stepRef.current);
     }, 110);

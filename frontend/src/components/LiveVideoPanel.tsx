@@ -1,7 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 
-interface Camera { camera_id: string; status: string; message?: string | null }
+interface Camera {
+  camera_id: string;
+  status: string;
+  message?: string | null;
+  fps?: number;
+  zone_id?: string | null;
+}
+
 interface Analytics {
+  zone_id?: string | null;
   detection_count: number;
   density_per_sqm: number | null;
   alert_level: number;
@@ -12,14 +20,24 @@ interface Analytics {
   error: string | null;
 }
 
+interface ZoneOption {
+  zone_id: string;
+}
+
+const FAULT_STATUSES = new Set(['DARK', 'FROZEN', 'OBSTRUCTED', 'DISCONNECTED']);
+
 export function LiveVideoPanel({ onConfigureUpload, selectedCameraId, onCameraChange }: {
   onConfigureUpload: () => void;
   selectedCameraId: string;
   onCameraChange: (cameraId: string) => void;
 }) {
   const [cameras, setCameras] = useState<Camera[]>([]);
+  const [zones, setZones] = useState<ZoneOption[]>([]);
   const selectedId = selectedCameraId;
   const [zoneId, setZoneId] = useState('platform');
+  const [zoneDraft, setZoneDraft] = useState('platform');
+  const [zoneSaving, setZoneSaving] = useState(false);
+  const [zoneNotice, setZoneNotice] = useState('');
   const [connected, setConnected] = useState(true);
   const [analytics, setAnalytics] = useState<Analytics | null>(null);
   const [statusOpen, setStatusOpen] = useState(false);
@@ -27,6 +45,11 @@ export function LiveVideoPanel({ onConfigureUpload, selectedCameraId, onCameraCh
   const [actionMessage, setActionMessage] = useState('');
   const statusButtonRef = useRef<HTMLButtonElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const selectedIdRef = useRef(selectedId);
+  const onCameraChangeRef = useRef(onCameraChange);
+
+  selectedIdRef.current = selectedId;
+  onCameraChangeRef.current = onCameraChange;
 
   useEffect(() => {
     if (!statusOpen) return;
@@ -45,14 +68,21 @@ export function LiveVideoPanel({ onConfigureUpload, selectedCameraId, onCameraCh
     let active = true;
     const refresh = async () => {
       try {
-        const response = await fetch('/api/v1/pipeline');
-        if (!response.ok) throw new Error('API unavailable');
-        const data = await response.json();
+        const [pipelineResponse, zonesResponse] = await Promise.all([
+          fetch('/api/v1/pipeline'),
+          fetch('/api/v1/zones'),
+        ]);
+        if (!pipelineResponse.ok) throw new Error('API unavailable');
+        const data = await pipelineResponse.json();
+        const zoneData = zonesResponse.ok ? await zonesResponse.json() : [];
         if (!active) return;
         const next: Camera[] = data.cameras;
         setCameras(next);
+        if (Array.isArray(zoneData)) setZones(zoneData);
         setConnected(true);
-        if (!selectedId && next.length) onCameraChange(next.at(-1)!.camera_id);
+        if (!selectedIdRef.current && next.length) {
+          onCameraChangeRef.current(next.at(-1)!.camera_id);
+        }
       } catch {
         if (active) setConnected(false);
       }
@@ -60,17 +90,30 @@ export function LiveVideoPanel({ onConfigureUpload, selectedCameraId, onCameraCh
     void refresh();
     const timer = window.setInterval(() => void refresh(), 2000);
     return () => { active = false; window.clearInterval(timer); };
-  }, [selectedId, onCameraChange]);
+  }, []);
+
+  const refreshAnalytics = useCallback(async (cameraId: string) => {
+    const response = await fetch(`/api/v1/cameras/${encodeURIComponent(cameraId)}/analytics`);
+    if (!response.ok) throw new Error('Analytics unavailable');
+    const data: Analytics = await response.json();
+    setAnalytics(data);
+    if (data.zone_id) {
+      setZoneId(data.zone_id);
+      setZoneDraft((current) => (current === zoneId ? data.zone_id! : current));
+    }
+  }, [zoneId]);
 
   useEffect(() => {
     if (!selectedId) { setAnalytics(null); return; }
+    setZoneNotice('');
     let active = true;
     const refresh = async () => {
       try {
         const response = await fetch(`/api/v1/cameras/${encodeURIComponent(selectedId)}/analytics`);
         if (!response.ok) throw new Error('Analytics unavailable');
         const data: Analytics = await response.json();
-        if (active) setAnalytics(data);
+        if (!active) return;
+        setAnalytics(data);
       } catch { if (active) setAnalytics(null); }
     };
     void refresh();
@@ -78,9 +121,44 @@ export function LiveVideoPanel({ onConfigureUpload, selectedCameraId, onCameraCh
     return () => { active = false; window.clearInterval(timer); };
   }, [selectedId]);
 
-  const stream = selectedId
-    ? `/api/v1/cameras/${encodeURIComponent(selectedId)}/stream?zone_id=${encodeURIComponent(zoneId)}`
-    : '';
+  useEffect(() => {
+    if (!selectedId) return;
+    const cam = cameras.find((item) => item.camera_id === selectedId);
+    const activeZone = analytics?.zone_id ?? cam?.zone_id;
+    if (activeZone) {
+      setZoneId(activeZone);
+      setZoneDraft(activeZone);
+    }
+  }, [selectedId, analytics?.zone_id, cameras]);
+
+  const applyZone = async (event?: FormEvent) => {
+    event?.preventDefault();
+    const nextZone = zoneDraft.trim();
+    if (!selectedId || !nextZone) return;
+    setZoneSaving(true);
+    setZoneNotice('');
+    try {
+      const response = await fetch(`/api/v1/cameras/${encodeURIComponent(selectedId)}/zone`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ zone_id: nextZone }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.detail ?? 'Could not switch zone');
+      setZoneId(nextZone);
+      setZoneDraft(nextZone);
+      setZoneNotice(`Zone switched to ${nextZone}`);
+      await refreshAnalytics(selectedId).catch(() => undefined);
+    } catch (error) {
+      setZoneNotice(error instanceof Error ? error.message : 'Zone update failed');
+    } finally {
+      setZoneSaving(false);
+    }
+  };
+
+  const selectedCamera = cameras.find((item) => item.camera_id === selectedId) ?? null;
+  const isFault = selectedCamera ? FAULT_STATUSES.has(selectedCamera.status) : false;
+  const stream = selectedId ? `/api/v1/cameras/${encodeURIComponent(selectedId)}/stream` : '';
 
   const activateSensors = async () => {
     const level = analytics?.alert_level || 1;
@@ -116,7 +194,27 @@ export function LiveVideoPanel({ onConfigureUpload, selectedCameraId, onCameraCh
           {!cameras.length && <option value="">No uploaded video yet</option>}
           {cameras.map((item) => <option key={item.camera_id} value={item.camera_id}>{item.camera_id}</option>)}
         </select></label>
-        <label>Detection zone<input value={zoneId} onChange={(event) => setZoneId(event.target.value)} /></label>
+        <form className="zone-apply-form" onSubmit={(event) => void applyZone(event)}>
+          <label>Detection zone
+            <div className="zone-apply-row">
+              <input
+                list="configured-zones"
+                value={zoneDraft}
+                onChange={(event) => setZoneDraft(event.target.value)}
+              />
+              <button
+                type="submit"
+                className="zone-apply-button"
+                disabled={!selectedId || zoneSaving || !zoneDraft.trim() || zoneDraft.trim() === zoneId}
+              >
+                {zoneSaving ? 'Saving…' : 'Set'}
+              </button>
+            </div>
+          </label>
+          <datalist id="configured-zones">
+            {zones.map((item) => <option key={item.zone_id} value={item.zone_id} />)}
+          </datalist>
+        </form>
         <button ref={statusButtonRef} type="button"
           className={`video-state ${analytics?.model_loaded ? `crowd-level-${analytics.alert_level}` : 'crowd-level-unknown'}`}
           aria-label={`Open live crowd status, ${analytics?.model_loaded ? `${analytics.detection_count} people, alert level ${analytics.alert_level}` : 'count unavailable'}`}
@@ -126,6 +224,20 @@ export function LiveVideoPanel({ onConfigureUpload, selectedCameraId, onCameraCh
           <svg className="crowd-arrow" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M10 5l5 5-5 5" /></svg>
         </button>
       </div>
+      {selectedCamera && (
+        <div
+          className={`camera-health-bar ${isFault ? 'is-fault' : selectedCamera.status === 'ACTIVE' ? 'is-active' : 'is-starting'}`}
+          role={isFault ? 'alert' : 'status'}
+        >
+          <span className="camera-health-badge">{selectedCamera.status}</span>
+          <span className="camera-health-detail">
+            {selectedCamera.message || (selectedCamera.status === 'ACTIVE'
+              ? `Capture steady at ${(selectedCamera.fps ?? 0).toFixed(1)} FPS · Zone ${zoneId}`
+              : 'Initializing video stream…')}
+          </span>
+          {zoneNotice && <span className="camera-zone-notice">{zoneNotice}</span>}
+        </div>
+      )}
       <div className="video-stage">
         {stream ? <img src={stream} alt={`Live camera view for ${selectedId}, with person detection boxes when a model is loaded`} /> :
           <button type="button" className="video-empty" onClick={onConfigureUpload}>

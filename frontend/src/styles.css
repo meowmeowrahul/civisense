@@ -826,7 +826,19 @@ main.page-live.is-live .video-stage { height: calc(100vh - 330px); min-height: 4
 .crowd-status-metrics b { display: block; margin-top: 4px; color: var(--navy); font: 600 14px "IBM Plex Mono", monospace; }
 .crowd-status-note { margin: 12px 0; color: var(--muted); font-size: 12px; }
 .crowd-activate { width: 100%; margin-top: 16px; padding: 11px; cursor: pointer; }
-.crowd-activate:disabled { border-color: var(--line-strong); background: var(--well); color: var(--muted); cursor: not-allowed; }
+.activate-button.btn:hover:not(:disabled),
+.crowd-activate.btn:hover:not(:disabled) {
+  border-color: #a93018;
+  background: #a93018;
+  color: #fff;
+}
+.crowd-activate.btn:disabled {
+  border-color: var(--line-strong);
+  background: var(--well);
+  color: var(--muted);
+  opacity: 0.8;
+  cursor: wait;
+}
 .crowd-action-message { margin: 11px 0 0; color: var(--teal); font-size: 12px; }
 .crowd-action-message.is-error { color: var(--red); }
 
@@ -1851,4 +1863,167 @@ li span {
   .actuator-form { align-items: stretch; flex-direction: column; }
   .live-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .live-metrics > div:nth-child(2n) { border-right: 0; }
+}
+
+.zone-apply-form { display: inline-flex; }
+.zone-apply-row { display: flex; gap: 6px; align-items: center; }
+.zone-apply-button {
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  padding: 7px 10px;
+  background: white;
+  color: var(--navy);
+  font: 600 11px "IBM Plex Sans", sans-serif;
+  cursor: pointer;
+}
+.zone-apply-button:disabled { opacity: 0.5; cursor: default; }
+
+.camera-health-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--well);
+  font-size: 11px;
+  color: var(--ink);
+}
+.camera-health-bar.is-active { border-color: #b9dfc8; background: #f2faf5; }
+.camera-health-bar.is-fault { border-color: #edb59f; background: #fff3ee; color: #8f201c; }
+.camera-health-badge {
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(9, 36, 62, 0.08);
+  font: 600 10px "IBM Plex Mono", monospace;
+}
+.camera-health-bar.is-fault .camera-health-badge { background: #c9312b; color: white; }
+.camera-health-bar.is-active .camera-health-badge { background: #18764b; color: white; }
+.camera-zone-notice { margin-left: auto; color: var(--teal); font: 500 10px "IBM Plex Mono", monospace; }
+
+.saved-uploads {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 5px;
+  background: white;
+}
+.saved-upload-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.danger-config-button {
+  border-color: #edb59f;
+  background: #fff5f2;
+  color: #a94320;
+}
+.danger-config-button:not(:disabled):hover {
+  border-color: #c9312b;
+  background: #c9312b;
+  color: white;
+}
+
+.point-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin: 10px 0 4px;
+  padding: 11px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+}
+
+.point-picker-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.point-picker-mode {
+  min-width: 240px;
+}
+
+.config-form label.picker-file-button {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  background: white;
+  color: var(--navy);
+  font: 600 11px "IBM Plex Sans", sans-serif;
+  cursor: pointer;
+}
+
+.config-form label.picker-file-button input[type="file"] {
+  display: none;
+}
+
+.picker-camera-grab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.picker-camera-grab select {
+  width: auto;
+  min-width: 110px;
+  padding: 6px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  background: white;
+  color: var(--navy);
+  font: 11px "IBM Plex Mono", monospace;
+}
+
+.point-picker-stage {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: #071723;
+}
+
+.point-picker-stage canvas {
+  display: block;
+  max-width: 100%;
+  max-height: 480px;
+  width: auto;
+  height: auto;
+  cursor: crosshair;
+}
+
+.point-picker-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.point-picker-meta b {
+  color: var(--navy);
+  font-family: "IBM Plex Mono", monospace;
+}
+
+.point-picker-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.point-picker-hint {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 11px;
 }

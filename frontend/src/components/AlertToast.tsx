@@ -7,9 +7,10 @@ interface AlertToastProps {
   count: number;
   onActivateSensors: () => Promise<void>;
   onCheckLiveFeed: () => void;
+  onDismiss?: () => void;
 }
 
-export function AlertToast({ toast, zone, count, onActivateSensors, onCheckLiveFeed }: AlertToastProps) {
+export function AlertToast({ toast, zone, count, onActivateSensors, onCheckLiveFeed, onDismiss }: AlertToastProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const yesRef = useRef<HTMLButtonElement>(null);
@@ -21,6 +22,11 @@ export function AlertToast({ toast, zone, count, onActivateSensors, onCheckLiveF
     if (toast.visible && critical) yesRef.current?.focus();
     if (!toast.visible || !critical) return;
     const keepFocusInside = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        (onDismiss ?? onCheckLiveFeed)();
+        return;
+      }
       if (event.key !== 'Tab') return;
       const actions = dialogRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)');
       if (!actions?.length) return;
@@ -34,7 +40,7 @@ export function AlertToast({ toast, zone, count, onActivateSensors, onCheckLiveF
     };
     document.addEventListener('keydown', keepFocusInside);
     return () => document.removeEventListener('keydown', keepFocusInside);
-  }, [critical, toast.visible, toast.level]);
+  }, [critical, toast.visible, toast.level, onDismiss, onCheckLiveFeed]);
 
   if (!toast.visible) return null;
 
