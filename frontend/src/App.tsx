@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { AlertToast } from './components/AlertToast';
 import { BackendPanel } from './components/BackendPanel';
 import { VisionConfigPanel } from './components/VisionConfigPanel';
@@ -8,15 +8,18 @@ import { EventLogPanel } from './components/EventLogPanel';
 import { FloorPlanPanel } from './components/FloorPlanPanel';
 import { Header, type DashboardPage } from './components/Header';
 import { MarshalUnitPanel } from './components/MarshalUnitPanel';
+import { SplashScreen } from './components/SplashScreen';
 import { TelemetryPanel } from './components/TelemetryPanel';
 import { ZoneThresholdsPanel } from './components/ZoneThresholdsPanel';
 import { useCrowdSimulation } from './hooks/useCrowdSimulation';
 
 export function App() {
+  const [showSplash, setShowSplash] = useState(true);
   const [activePage, setActivePage] = useState<DashboardPage>('live');
   const [selectedCameraId, setSelectedCameraId] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
   const [demoMode, setDemoMode] = useState(false);
+  const handleSplashComplete = useCallback(() => setShowSplash(false), []);
   const {
     snapshot,
     peopleRef,
@@ -54,7 +57,8 @@ export function App() {
 
   return (
     <>
-      <div className="wrap">
+      {showSplash && <SplashScreen onComplete={handleSplashComplete} />}
+      <div className={`wrap ${showSplash ? 'is-masked' : 'is-ready'}`} aria-hidden={showSplash}>
         <Header activePage={activePage} menuOpen={menuOpen}
           onToggleMenu={() => setMenuOpen((open) => !open)}
           onNavigate={(page) => { setActivePage(page); setMenuOpen(false); }} />
@@ -64,7 +68,7 @@ export function App() {
             {demoMode ? 'Return to live video' : 'Play demo'}
           </button>
         </div>}
-        <main className={`page-${activePage} ${activePage === 'live' && !demoMode ? 'is-live' : ''}`}>
+        <main key={`${activePage}-${demoMode}`} className={`page-enter page-${activePage} ${activePage === 'live' && !demoMode ? 'is-live' : ''}`}>
           {activePage === 'live' && !demoMode && <LiveVideoPanel onConfigureUpload={() => setActivePage('backend')}
             selectedCameraId={selectedCameraId} onCameraChange={setSelectedCameraId} />}
           {activePage === 'esp32' && <ActuatorPanel />}

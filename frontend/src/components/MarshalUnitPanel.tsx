@@ -62,7 +62,7 @@ export function MarshalUnitPanel({
       </div>
 
       <div className="unit">
-        <div className="ring-case">
+        <div className={`ring-case ${shownLevel >= 2 && !acked ? `is-alerting level-${shownLevel}` : ''}`}>
           <div className={ringClass} style={{ '--ledc': ledColor } as CSSProperties}>
             {LED_ANGLES.map((deg) => (
               <b key={deg} style={{ transform: `rotate(${deg}deg) translateY(-41px)` }} />
@@ -71,9 +71,9 @@ export function MarshalUnitPanel({
           <div className="ring-core">UNIT</div>
         </div>
 
-        <div className="oled">
-          <span className="oled-head">{oledLines[0]}</span>
-          <span className="oled-sub">{oledLines[1]}</span>
+        <div className={`oled level-${shownLevel}`}>
+          <span key={oledLines[0]} className="oled-head">{oledLines[0]}</span>
+          <span key={oledLines[1]} className="oled-sub">{oledLines[1]}</span>
         </div>
       </div>
 

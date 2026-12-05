@@ -170,7 +170,7 @@ export function FloorPlanPanel({
         </div>
       </div>
 
-      <div className="plan-frame">
+      <div className={`plan-frame level-${shownLevel}`}>
         <canvas
           ref={canvasRef}
           width={CANVAS_WIDTH}

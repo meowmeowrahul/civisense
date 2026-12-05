@@ -12,7 +12,10 @@ export function TelemetryPanel({ topic, payload }: TelemetryPanelProps) {
         <h2>Telemetry Payload</h2>
         <span className="panel-sub">Retained alert frame</span>
       </div>
-      <div className="topic">{topic}</div>
+      <div className="topic">
+        <span className="topic-dot" aria-hidden="true" />
+        {topic}
+      </div>
       <pre>{JSON.stringify(payload, null, 2)}</pre>
     </section>
   );

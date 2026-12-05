@@ -129,7 +129,7 @@ export function LiveVideoPanel({ onConfigureUpload, selectedCameraId, onCameraCh
       <div className="video-stage">
         {stream ? <img src={stream} alt={`Live camera view for ${selectedId}, with person detection boxes when a model is loaded`} /> :
           <button type="button" className="video-empty" onClick={onConfigureUpload}>
-            <span className="video-crosshair">＋</span><b>Upload a replay clip to begin</b>
+            <span className="video-crosshair" aria-hidden="true">＋</span><b>Upload a replay clip to begin</b>
             <p>Open backend setup to add a video. A loaded person model adds green detection boxes.</p>
           </button>}
       </div>
